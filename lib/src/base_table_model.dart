@@ -44,7 +44,7 @@ abstract class BaseTableModel {
   ///
   /// Returns the value of the property if it exists.
   dynamic get(String propertyName) {
-    var map = toMap();
+    final map = toMap();
     if (map.containsKey(propertyName)) {
       return map[propertyName];
     }

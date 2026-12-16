@@ -1,81 +1,103 @@
-import 'package:path/path.dart';
+// ignore_for_file: avoid_print
 import 'package:tarsier_local_storage/tarsier_local_storage.dart';
 
-void main() async {
-  // Initialize local storage
-  var storage = TarsierLocalStorage();
-  await storage.init('sample.db', [
-    UserTable(), // Table class extended by BaseTable
-  ]);
+/// A complete tour of the API. See `example/flutter_example` for a full app.
+Future<void> main() async {
+  final storage = TarsierLocalStorage();
+
+  // A relative name is stored in the platform databases directory.
+  await storage.initialize(
+    'sample.db',
+    tables: [UserTable()], // Table classes extended from BaseTable
+    version: 1, // Bump it and use onUpgrade to migrate the schema
+    foreignKeys: true,
+  );
+  print('Database: ${storage.databasePath}');
 
   final userTable = UserTable();
 
-  // Fetching table before backup
-  var users = await userTable.all();
-  for (var user in users) {
-    print('${user.toMap()}');
-  }
-
-  // Backup database
-  var backupDirectory = 'backup';
-  await storage.backup(
-    backupDirectory: backupDirectory,
-    archive: true,
-    onStatusChanged: (status) {
-      print(status.name);
-    },
-  );
-
-  // Adding (5) users
-  for (int i = users.length + 1; i < 5; i++) {
-    await userTable.createObject(
+  // Insert many rows in one transaction.
+  await userTable.createObjects([
+    for (var i = 1; i <= 5; i++)
       User(
         id: i,
         name: 'Name $i',
-        email: 'name$i@gmail.com',
+        email: 'name$i@example.com',
         createdAt: DateTime.now(),
       ),
-    );
-  }
+  ]);
 
-  // Fetching table after adding
-  users = await userTable.all();
-  for (var user in users) {
-    print('${user.toMap()}');
-  }
+  // Read.
+  print('All users: ${(await userTable.all()).length}');
+  print('User #2: ${(await userTable.get(2))?.name}');
+  print(
+    'Count with id > 2: '
+    '${await userTable.count(where: 'id > ?', whereArgs: [2])}',
+  );
+  final page = await userTable.query(orderBy: 'id DESC', limit: 2);
+  print('Last two: ${page.map((u) => u.name).toList()}');
+  final byName = await userTable.where({'name': 'Name 3'});
+  print('Named "Name 3": ${byName.map((u) => u.id).toList()}');
 
-  // Restoring backup
-  var backupFile = join(backupDirectory, 'sample.bk.zip');
-  await storage.restore(
-    backupPath: backupFile,
-    onStatusChanged: (status) {
-      print(status.name);
-    },
+  // Update and delete.
+  await userTable.updateObject(
+    1,
+    User(
+      id: 1,
+      name: 'Renamed',
+      email: 'renamed@example.com',
+      createdAt: DateTime.now(),
+    ),
+  );
+  await userTable.deleteWhere(where: 'id = ?', whereArgs: [5]);
+
+  // Back up the database (native platforms only).
+  final backupPath = await storage.backup(
+    backupDirectory: 'backup',
+    archive: true,
+    onStatusChanged: (status) => print('Backup: ${status.name}'),
   );
 
-  // Fetching table users after restoring
-  users = await userTable.all();
-  for (var user in users) {
-    print('${user.toMap()}');
-  }
+  // Change the data, then restore the backup.
+  await userTable.clear();
+  print('Users after clear: ${await userTable.count()}');
+
+  await storage.restore(
+    backupPath: backupPath,
+    onStatusChanged: (status) => print('Restore: ${status.name}'),
+  );
+  print('Users after restore: ${await userTable.count()}');
+
+  await storage.close();
 }
 
+/// The `users` table.
 class UserTable extends BaseTable<User> {
+  /// Creates the table definition.
   UserTable()
-      : super(
-          tableName: User.tableName,
-          schema: User.schema,
-          fromMap: (map) => User.fromMap(map),
-          toMap: (user) => user.toMap(),
-        );
+    : super(
+        tableName: User.tableName,
+        schema: User.schema,
+        fromMap: User.fromMap,
+        toMap: (user) => user.toMap(),
+      );
 }
 
+/// A row of the `users` table.
 class User extends BaseTableModel {
+  /// The primary key.
   final int? id;
+
+  /// The display name.
   final String name;
+
+  /// The e-mail address.
   final String email;
+
+  /// When the user was created.
   final DateTime createdAt;
 
+  /// Creates a user.
   User({
     this.id,
     required this.name,
@@ -83,6 +105,7 @@ class User extends BaseTableModel {
     required this.createdAt,
   });
 
+  /// Creates a user from a database row.
   factory User.fromMap(Map<String, dynamic> map) {
     return User(
       id: map['id'] as int?,
@@ -102,12 +125,14 @@ class User extends BaseTableModel {
     };
   }
 
+  /// The table name.
   static const String tableName = 'users';
 
+  /// The table columns and their SQL definitions.
   static Map<String, String> get schema => {
-        'id': 'INTEGER PRIMARY KEY',
-        'name': 'TEXT',
-        'email': 'TEXT',
-        'created_at': 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
-      };
+    'id': 'INTEGER PRIMARY KEY',
+    'name': 'TEXT',
+    'email': 'TEXT',
+    'created_at': 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
+  };
 }

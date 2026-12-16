@@ -9,6 +9,9 @@
 /// - Manage database initialization and connections.
 /// - Define dynamic database tables with schemas.
 /// - Perform CRUD operations seamlessly with models and tables.
+/// - Query, count, batch insert and run transactions.
+/// - Schema versions with migrations.
+/// - Backup and restore (native platforms).
 ///
 /// ## Getting Started
 /// To use this library, import it in your Dart or Flutter project:
@@ -60,11 +63,21 @@
 ///   print(users);
 /// }
 /// ```
-
 library;
 
-export 'src/tarsier_local_storage_base.dart';
+export 'package:sqflite_common/sqlite_api.dart'
+    show
+        Batch,
+        ConflictAlgorithm,
+        Database,
+        DatabaseExecutor,
+        DatabaseFactory,
+        Transaction,
+        inMemoryDatabasePath;
+
 export 'src/base_table.dart';
 export 'src/base_table_model.dart';
 export 'src/enums/backup_restore_status.dart';
+export 'src/io/database_file.dart';
 export 'src/logger/logger.dart';
+export 'src/tarsier_local_storage_base.dart';

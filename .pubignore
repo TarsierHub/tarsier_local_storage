@@ -1,0 +1,32 @@
+# Files excluded from the package published to pub.dev.
+# (A .pubignore replaces .gitignore for publishing, so build outputs are repeated here.)
+
+# Tooling and build outputs
+.dart_tool/
+.packages
+build/
+pubspec.lock
+doc/api/
+.idea/
+*.iml
+.env*
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Local databases and backups created while developing
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.bk
+*.zip
+backup/
+
+# Web test harness (apps provide their own sqlite3.wasm / sqflite_sw.js)
+/web/
+
+# Example app build outputs
+example/flutter_example/build/
+example/flutter_example/.dart_tool/
+example/flutter_example/android/.gradle/
+example/flutter_example/pubspec.lock

@@ -1,41 +1,59 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: Dart CI
+name: Flutter CI
 
 on:
   push:
     branches: [ "master" ]
-    paths-ignore: [ '**.md', 'example/**' ]
+    paths-ignore: [ '**.md' ]
   pull_request:
     branches: [ "master" ]
-    paths-ignore: [ '**.md', 'example/**' ]
+    paths-ignore: [ '**.md' ]
   schedule:
     # Runs at 00:00 UTC on the 1, 8, 15, 22 and 29th of every month.
     - cron: '0 0 */7 * *'
   workflow_dispatch:
 
 jobs:
-  build-dart:
+  test:
+    name: Flutter ${{ matrix.flutter }}
     runs-on: ubuntu-latest
-    
+
     strategy:
+      fail-fast: false
       matrix:
-        sdk: [ beta, stable, 3.2.1 ]
+        # Latest stable, plus the minimum version declared in pubspec.yaml.
+        flutter: [ stable, 3.32.0 ]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Dart
-        uses: dart-lang/setup-dart@v1.6.0
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          sdk: ${{ matrix.sdk }}
+          channel: stable
+          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
 
-      - name: Print Dart version
-        run: dart --version
+      - name: Print Flutter version
+        run: flutter --version
 
-      - name: Format code
-        #if: ${{ matrix.sdk == 'stable' }}
-        run: dart format .
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        if: ${{ matrix.flutter == 'stable' }}
+        run: dart format --output=none --set-exit-if-changed lib test example/main.dart
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Analyze example app
+        working-directory: example/flutter_example
+        run: |
+          flutter pub get
+          flutter analyze
+
+      - name: Validate package
+        if: ${{ matrix.flutter == 'stable' }}
+        run: flutter pub publish --dry-run

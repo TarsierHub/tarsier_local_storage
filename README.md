@@ -37,7 +37,10 @@ A simple and flexible library for managing SQLite databases in Dart and Flutter 
 - **Easy Database Management**: Initialize and manage SQLite databases effortlessly.
 - **Dynamic Tables**: Define table schemas dynamically with support for CRUD operations.
 - **Model Mapping**: Seamlessly map database rows to model objects.
-- **Cross-Platform**: Supports Android, iOS, Windows, Linux, and more.
+- **Queries**: Filter, sort, page and count rows without writing SQL by hand.
+- **Batch & Transactions**: Insert many rows at once and run atomic transactions.
+- **Migrations**: Version your schema and migrate it with `onUpgrade`.
+- **Cross-Platform**: Supports Android, iOS, macOS, Windows, Linux and Web.
 - **Backup & Restore**: provides a simple and efficient way to backup and restore database.
 
 ## 🚀 Getting Started
@@ -45,7 +48,7 @@ A simple and flexible library for managing SQLite databases in Dart and Flutter 
 Add the package to your `pubspec.yaml`:
 ```yaml
 dependencies:
-  tarsier_local_storage: ^1.0.6
+  tarsier_local_storage: ^1.1.0
 ```
 Run the following command:
 ```bash
@@ -125,19 +128,94 @@ void main() async {
   final userTable = UserTable();
 
   // Add a new user
-  await userTable.createObject(User(id: 1, name: 'John Doe'));
+  await userTable.createObject(
+    User(id: 1, name: 'John Doe', createdAt: DateTime.now()),
+  );
   // Or using Map on creating new user
   await userTable.create({
-    'id' : 1,
-    'name' : 'John Doe',
+    'id': 2,
+    'name': 'Jane Doe',
+    'created_at': DateTime.now().toIso8601String(),
   });
 
   // Retrieve all users
   final users = await userTable.all();
-  for (var user in users) { 
+  for (final user in users) {
     print(user.name);
   }
 }
+```
+
+A relative name such as `'app.db'` is stored in the platform databases directory; pass an absolute
+path to choose the location yourself. `storage.databasePath` tells you where the database lives.
+
+- ### Query, Update and Delete
+
+```dart
+final userTable = UserTable();
+
+final user = await userTable.get(1);                 // by primary key
+final johns = await userTable.where({'name': 'John Doe'});
+final page = await userTable.query(
+  where: 'created_at > ?',
+  whereArgs: ['2024-01-01'],
+  orderBy: 'name',
+  limit: 20,
+  offset: 40,
+);
+final newest = await userTable.first(orderBy: 'created_at DESC');
+final total = await userTable.count();
+final hasJohn = await userTable.exists({'name': 'John Doe'});
+
+await userTable.update(1, {'name': 'John Smith'});
+await userTable.updateWhere({'name': 'Anonymous'}, where: 'name IS NULL');
+await userTable.delete(1);
+await userTable.deleteWhere(where: 'created_at < ?', whereArgs: ['2020-01-01']);
+await userTable.clear(); // delete every row
+```
+
+Use a different primary key column by passing `primaryKey: 'uuid'` to the `BaseTable` constructor.
+
+- ### Batch Inserts and Transactions
+
+```dart
+// One transaction for all rows: much faster than inserting in a loop.
+await userTable.createObjects(usersToImport);
+
+// Several statements that must succeed or fail together.
+await storage.transaction((txn) async {
+  await txn.insert('users', {'id': 3, 'name': 'Ann'});
+  await txn.update('users', {'name': 'Bob'}, where: 'id = ?', whereArgs: [2]);
+});
+
+// Raw SQL when you need it.
+final rows = await storage.rawQuery('SELECT name FROM users WHERE id > ?', [1]);
+```
+
+- ### Schema Versions and Migrations
+
+Tables in the list are created when they don't exist yet, including tables you add in a later app
+release. To change an existing table, bump `version` and migrate in `onUpgrade`:
+
+```dart
+await TarsierLocalStorage().initialize(
+  'app.db',
+  tables: [UserTable(), NoteTable()],
+  version: 2,
+  foreignKeys: true, // enables PRAGMA foreign_keys
+  onUpgrade: (db, oldVersion, newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE users ADD COLUMN email TEXT');
+    }
+  },
+);
+```
+
+- ### Closing and Deleting
+
+```dart
+await storage.close();          // reopened automatically on next use
+await storage.deleteDatabase(); // closes and deletes the database
 ```
 
 - ### Backup and Restore Functionality
@@ -152,7 +230,8 @@ This package provides a simple and efficient way to backup and restore an SQLite
 
 1️⃣ Backup the Database
 ```dart
-await storage.backup(
+// Returns the path of the backup, e.g. /storage/emulated/0/backup/app.bk.zip
+final backupPath = await storage.backup(
   backupDirectory: '/storage/emulated/0/backup',
   archive: true, // Set to false if you don't want ZIP compression
   extension: '.bk', // Custom file extension
@@ -164,10 +243,13 @@ await storage.backup(
 
 ```dart
 await storage.restore(
-  backupPath: '/storage/emulated/0/backup/data.dbbk.zip',
+  backupPath: '/storage/emulated/0/backup/app.bk.zip',
   onStatusChanged: (status) => print('Restore Status: $status'),
 );
 ```
+
+The database is closed, replaced and reopened for you, so restored data is available right away.
+The backup is checked to be a valid SQLite database before anything is overwritten.
 
 3️⃣ Enum Status Callbacks
 
@@ -204,6 +286,18 @@ try {
 
   - Ensure your app has **read/write** storage permissions if saving to external directories.
   - If using **ZIP** compression, the `.zip` file will replace the uncompressed backup.
+  - Backup and restore work on Android, iOS, macOS, Windows and Linux. They are not available on the web.
+
+## 🌐 Web Setup
+
+On the web the database is stored in IndexedDB using
+[sqflite_common_ffi_web](https://pub.dev/packages/sqflite_common_ffi_web). Copy its worker files
+(`sqlite3.wasm` and `sqflite_sw.js`) into your app's `web/` folder once:
+
+```bash
+flutter pub add dev:sqflite_common_ffi_web
+dart run sqflite_common_ffi_web:setup
+```
 
 ## 📸 Example Screenshots
 
